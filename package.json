@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --experimental-sqlite scripts/devserver.mjs",
+    "test": "node --experimental-sqlite --test tests/*.test.mjs",
     "seed": "node scripts/convert.mjs scripts/original.json"
   }
 }
