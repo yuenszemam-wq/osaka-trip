@@ -4,21 +4,12 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { d1 } from "./d1shim.mjs";
 
 const root = path.resolve(new URL("..", import.meta.url).pathname);
 const sqlite = new DatabaseSync(process.env.DB_FILE || ":memory:");
 
-class Stmt {
-  constructor(sql, args = []) { this.sql = sql; this.args = args; }
-  bind(...a) { return new Stmt(this.sql, a); }
-  async first() { return sqlite.prepare(this.sql).get(...this.args) ?? null; }
-  async all() { return { results: sqlite.prepare(this.sql).all(...this.args) }; }
-  async run() { const r = sqlite.prepare(this.sql).run(...this.args); return { meta: { changes: Number(r.changes) } }; }
-}
-const DB = {
-  prepare: (sql) => new Stmt(sql),
-  async batch(list) { const out = []; sqlite.exec("BEGIN"); try { for (const s of list) out.push(await s.run()); sqlite.exec("COMMIT"); } catch (e) { sqlite.exec("ROLLBACK"); throw e; } return out; },
-};
+const DB = d1(sqlite);
 
 import worker from "../src/worker.js";
 // 測試用的假 AI（MOCK_AI=1 時啟用）
@@ -40,7 +31,7 @@ const ASSETS = {
 };
 
 http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://localhost");
+  const url = new URL(req.url, "http://" + (req.headers.host || "localhost"));
   const chunks = []; for await (const c of req) chunks.push(c);
   const request = new Request(url, { method: req.method, headers: req.headers, body: ["GET", "HEAD"].includes(req.method) ? undefined : Buffer.concat(chunks) });
   const r = await worker.fetch(request, { DB, ASSETS, AI: process.env.MOCK_AI ? MOCK_AI : undefined }, {});

@@ -3204,6 +3204,7 @@ function openMenu() {
         <button data-act="offline-prep">${icon("download")}準備離線使用（下載全部圖片）</button>
         <button data-act="auth-open">${icon("lock")}裝置認證</button>
         <button data-act="ingest-open">${icon("wallet")}連接緞帶小金庫（同步支出）</button>
+        <button data-act="mcp-open">${icon("sparkles")}連接 Claude（直接編排行程）</button>
         ${trips.length > 1 ? `<button data-act="trip-delete">${icon("trash")}刪除這個旅程</button>` : ""}
       </div>
     </details>
@@ -3271,6 +3272,20 @@ async function openIngest(newKey) {
     ${row("網址", location.origin)}
     ${newKey ? row("同步密鑰（只會顯示一次）", newKey) : `<p class="hint">${st.enabled ? `已產生密鑰（${new Date(st.created).toLocaleDateString("zh-HK")}）。重新產生後，緞帶小金庫要換上新密鑰。` : "未產生密鑰。"}</p>`}
     <div class="sheet-foot">${st.enabled ? `<button class="btn danger" data-act="ingest-off">停用</button>` : ""}<span class="grow"></span><button class="btn" data-act="close">關閉</button>${newKey ? "" : `<button class="btn primary" data-act="ingest-gen">${st.enabled ? "重新產生密鑰" : "產生密鑰"}</button>`}</div></div>`;
+  sheet.hidden = false; document.body.style.overflow = "hidden";
+}
+// ---------- 連接 Claude（MCP 連接器） ----------
+async function openMcp(url) {
+  const sheet = $("#sheet");
+  sheet.className = "sheet";
+  let st = { enabled: false };
+  try { const r = await fetch("/api/mcp/key"); st = await r.json(); } catch {}
+  sheet.innerHTML = `<div class="sheet-body"><div class="sheet-head"><h2>${icon("sparkles")} 連接 Claude</h2><button class="btn ghost" data-act="close">✕</button></div>
+    <p class="hint" style="margin:-6px 0 12px">連接後，可以叫 Claude 直接查看、加入和修改行程。在 Claude「設定 → 連接器 → 新增自訂連接器」貼上網址，不需要登入。</p>
+    ${url ? `<label class="field"><span>連接器網址（只會顯示一次）</span><div style="display:flex;gap:8px"><input type="text" readonly value="${esc(url)}" style="flex:1;min-width:0"><button class="btn" data-act="ingest-copy" data-id="${esc(url)}">複製</button></div></label>
+      <p class="hint">網址等同密碼，不要分享給其他人。</p>`
+      : `<p class="hint">${st.enabled ? `已連接（${new Date(st.created).toLocaleDateString("zh-HK")} 產生）。重新產生後，舊網址會立即失效。` : "未產生連接器網址。"}</p>`}
+    <div class="sheet-foot">${st.enabled ? `<button class="btn danger" data-act="mcp-off">停用</button>` : ""}<span class="grow"></span><button class="btn" data-act="close">關閉</button>${url ? "" : `<button class="btn primary" data-act="mcp-gen">${st.enabled ? "重新產生網址" : "產生網址"}</button>`}</div></div>`;
   sheet.hidden = false; document.body.style.overflow = "hidden";
 }
 // ---------- 離線使用：預先下載所有旅程和圖片 ----------
@@ -4796,6 +4811,9 @@ document.addEventListener("click", async (e) => {
     case "imp-add": impAdd(); break;
     case "offline-prep": prepareOffline(); break;
     case "auth-open": openAuth(); break;
+    case "mcp-open": openMcp(); break;
+    case "mcp-gen": { try { const r = await fetch("/api/mcp/key", { method: "POST" }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); openMcp(j.url); } catch (e) { toast("未能產生網址：" + e.message); } break; }
+    case "mcp-off": { if (!t.dataset.sure) { t.textContent = "再按一次停用"; t.dataset.sure = "1"; break; } try { const r = await fetch("/api/mcp/key", { method: "DELETE" }); if (!r.ok) throw new Error("未能停用"); toast("已停用 Claude 連接器"); openMcp(); } catch (e) { toast(e.message); } break; }
     case "ingest-open": openIngest(); break;
     case "ingest-gen": { try { const r = await fetch("/api/ingest/key", { method: "POST" }); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); openIngest(j.key); } catch (e) { toast("未能產生密鑰：" + e.message); } break; }
     case "ingest-off": { if (!t.dataset.sure) { t.textContent = "再按一次停用"; t.dataset.sure = "1"; break; } try { await fetch("/api/ingest/key", { method: "DELETE" }); toast("已停用同步"); openIngest(); } catch (e) { toast(e.message); } break; }
